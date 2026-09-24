@@ -43,7 +43,8 @@ $Scripts = [ordered]@{
     '12' = @{ Name = 'Chris Titus WinUtil';                                  Url = 'https://christitus.com/win' }
     '13' = @{ Name = 'Massgrave';                                            Url = 'https://get.activated.win' }
     '14' = @{ Name = 'Slow Disk Optimizer (Only Run on eMMC/HDD)';         Url = 'https://slowdisk.nerdyneighbor.net' }
-    '15' = @{ Name = 'Clear PowerShell history';                      Cmd = 'Clear-History; Remove-Item (Get-PSReadLineOption).HistorySavePath -Force -ErrorAction SilentlyContinue' }
+    '15' = @{ Name = 'Remove third-party antivirus (McAfee/Norton/etc)';     Url = 'https://avremove.nerdyneighbor.net' }
+    '16' = @{ Name = 'Clear PowerShell history';                      Cmd = 'Clear-History; Remove-Item (Get-PSReadLineOption).HistorySavePath -Force -ErrorAction SilentlyContinue' }
 }
 
 function Show-Menu($Items, [string]$Title, [bool]$IsSub) {
