@@ -46,7 +46,8 @@ $Scripts = [ordered]@{
     '13' = @{ Name = 'Massgrave';                                            Url = 'https://get.activated.win'; NoLog = $true }
     '14' = @{ Name = 'Slow Disk Optimizer (Only Run on eMMC/HDD)';         Url = 'https://slowdisk.nerdyneighbor.net'; Log = 'slowdisk.log' }
     '15' = @{ Name = 'Remove third-party antivirus (McAfee/Norton/etc)';     Url = 'https://avremove.nerdyneighbor.net'; Log = 'avremove.log' }
-    '16' = @{ Name = 'Clear PowerShell history';                      Cmd = 'Clear-History; Remove-Item (Get-PSReadLineOption).HistorySavePath -Force -ErrorAction SilentlyContinue' }
+    '16' = @{ Name = 'Force Windows Update';                                 Url = 'https://winupdate.nerdyneighbor.net' }
+    '17' = @{ Name = 'Clear PowerShell history';                      Cmd = 'Clear-History; Remove-Item (Get-PSReadLineOption).HistorySavePath -Force -ErrorAction SilentlyContinue' }
 }
 
 # ---------------------------------------------------------------
