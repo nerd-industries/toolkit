@@ -42,7 +42,7 @@ $Scripts = [ordered]@{
     '11' = @{ Name = 'Install Ublock Lite on all browsers';                  Url = 'https://ublock.nerdyneighbor.net' }
     '12' = @{ Name = 'Chris Titus WinUtil';                                  Url = 'https://christitus.com/win' }
     '13' = @{ Name = 'Massgrave';                                            Url = 'https://get.activated.win' }
-    '14' = @{ Name = 'Slow Disk Optimizer (eMMC/HDD)';                       Url = 'https://slowdisk.nerdyneighbor.net' }
+    '14' = @{ Name = 'Slow Disk Optimizer (Only Run on eMMC/HDD)';         Url = 'https://slowdisk.nerdyneighbor.net' }
     '15' = @{ Name = 'Clear PowerShell history';                      Cmd = 'Clear-History; Remove-Item (Get-PSReadLineOption).HistorySavePath -Force -ErrorAction SilentlyContinue' }
 }
 
