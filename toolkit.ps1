@@ -21,6 +21,8 @@
 # ---------------------------------------------------------------
 # The menu.  Number = what the user types.  Url = the irm target.
 # Sub = a nested [ordered] table, shown as a submenu (e.g. RustDesk).
+# Log = the script's own log in C:\ProgramData\NerdyNeighbor (gives OK/FAILED).
+# NoLog = never record this entry in the local run history (Massgrave).
 # Keep this table in sync with live deployments.
 # ---------------------------------------------------------------
 $Scripts = [ordered]@{
@@ -29,7 +31,7 @@ $Scripts = [ordered]@{
     '3'  = @{ Name = 'Malwarebytes — install';                        Url = 'https://mbam.nerdyneighbor.net' }
     '4'  = @{ Name = 'Malwarebytes — uninstall';                      Url = 'https://mbam-uninstall.nerdyneighbor.net' }
     '5'  = @{ Name = 'Windows System Repair (live progress)';        Url = 'https://repair.nerdyneighbor.net' }
-    '6'  = @{ Name = 'Edge — lock search to Google/DuckDuckGo';      Url = 'https://edge.nerdyneighbor.net' }
+    '6'  = @{ Name = 'Edge — lock search to Google/DuckDuckGo';      Url = 'https://edge.nerdyneighbor.net'; Log = 'edge-search.log' }
     '7'  = @{ Name = 'MTR — packet-loss monitor';                     Url = 'https://mtr.nerdyneighbor.net/mtr.ps1' }
     '8'  = @{ Name = 'RustDesk  >';                                  Sub = [ordered]@{
         '1' = @{ Name = 'RustDesk — customer install';         Url = 'https://rustdesk.nerdyneighbor.net' }
@@ -39,12 +41,84 @@ $Scripts = [ordered]@{
     } }
     '9'  = @{ Name = 'Remote Access Audit — check for remote-access software'; Url = 'https://audit.nerdyneighbor.net' }
     '10' = @{ Name = 'Convert Windows to Pro';                           Url = 'https://winpro.nerdyneighbor.net' }
-    '11' = @{ Name = 'Install Ublock Lite on all browsers';                  Url = 'https://ublock.nerdyneighbor.net' }
+    '11' = @{ Name = 'Install Ublock Lite on all browsers';                  Url = 'https://ublock.nerdyneighbor.net'; Log = 'ublock.log' }
     '12' = @{ Name = 'Chris Titus WinUtil';                                  Url = 'https://christitus.com/win' }
-    '13' = @{ Name = 'Massgrave';                                            Url = 'https://get.activated.win' }
-    '14' = @{ Name = 'Slow Disk Optimizer (Only Run on eMMC/HDD)';         Url = 'https://slowdisk.nerdyneighbor.net' }
-    '15' = @{ Name = 'Remove third-party antivirus (McAfee/Norton/etc)';     Url = 'https://avremove.nerdyneighbor.net' }
+    '13' = @{ Name = 'Massgrave';                                            Url = 'https://get.activated.win'; NoLog = $true }
+    '14' = @{ Name = 'Slow Disk Optimizer (Only Run on eMMC/HDD)';         Url = 'https://slowdisk.nerdyneighbor.net'; Log = 'slowdisk.log' }
+    '15' = @{ Name = 'Remove third-party antivirus (McAfee/Norton/etc)';     Url = 'https://avremove.nerdyneighbor.net'; Log = 'avremove.log' }
     '16' = @{ Name = 'Clear PowerShell history';                      Cmd = 'Clear-History; Remove-Item (Get-PSReadLineOption).HistorySavePath -Force -ErrorAction SilentlyContinue' }
+}
+
+# ---------------------------------------------------------------
+# Run history (local only) - so a tech can see "I already ran this here".
+# The toolkit appends one JSON line when it launches a script and one when
+# that script finishes. Scripts that write their own NerdyNeighbor log (Log =)
+# also get OK/FAILED from it, including runs started outside the toolkit.
+# Entries marked NoLog (Massgrave) are never written anywhere.
+# ---------------------------------------------------------------
+$NNDir    = Join-Path $env:ProgramData 'NerdyNeighbor'
+$HistFile = Join-Path $NNDir 'toolkit-history.jsonl'
+
+function Get-ItemKey($Item) { if ($Item.Url) { $Item.Url } else { $Item.Name } }
+
+function Add-History($Item, [string]$Event, [string]$Id) {
+    if ($Item.NoLog) { return }
+    try {
+        if (-not (Test-Path $NNDir)) { New-Item -ItemType Directory -Path $NNDir -Force | Out-Null }
+        $o = [ordered]@{ Id = $Id; Key = (Get-ItemKey $Item); Name = $Item.Name; Event = $Event
+                         When = (Get-Date).ToString('o'); By = "$env:USERDOMAIN\$env:USERNAME" }
+        Add-Content -Path $HistFile -Value (ConvertTo-Json -InputObject $o -Compress) -Encoding UTF8
+    } catch { }
+}
+
+$script:RunCache = $null; $script:RunCacheAt = [datetime]::MinValue
+function Get-RunHistory {
+    if ($script:RunCache -and ((Get-Date) - $script:RunCacheAt).TotalSeconds -lt 3) { return $script:RunCache }
+    $map = @{}; $ends = @{}
+    if (Test-Path $HistFile) {
+        foreach ($l in @(Get-Content -Path $HistFile -ErrorAction SilentlyContinue)) {
+            try { $e = $l | ConvertFrom-Json } catch { continue }
+            if ($e.Event -eq 'start') { $map[$e.Key] = @{ Id = $e.Id; When = [datetime]$e.When; Status = 'started' } }
+            else { $ends[$e.Id] = $e.Event }
+        }
+        foreach ($k in @($map.Keys)) { if ($ends.ContainsKey($map[$k].Id)) { $map[$k].Status = $ends[$map[$k].Id] } }
+    }
+    $script:RunCache = $map; $script:RunCacheAt = Get-Date
+    $map
+}
+
+# Returns @{ When; Text; Color } for an item that has run on this PC, else $null.
+function Get-RunMarker($Item) {
+    if ($Item.NoLog) { return $null }
+    if ($Item.Sub) {
+        $last = $null
+        foreach ($c in $Item.Sub.Values) { $m = Get-RunMarker $c; if ($m -and (-not $last -or $m.When -gt $last.When)) { $last = $m } }
+        return $last
+    }
+    $h = (Get-RunHistory)[(Get-ItemKey $Item)]
+    $when = $null; $res = $null
+    if ($h) { $when = $h.When; $res = $h.Status }
+    if ($Item.Log) {
+        $lf = Join-Path $NNDir $Item.Log
+        $fi = Get-Item -Path $lf -ErrorAction SilentlyContinue
+        if ($fi -and (-not $when -or $fi.LastWriteTime -ge $when.AddSeconds(-5))) {
+            $tail = @(Get-Content -Path $lf -Tail 300 -ErrorAction SilentlyContinue)
+            $i = -1
+            for ($j = $tail.Count - 1; $j -ge 0; $j--) { if ($tail[$j] -match 'Run started') { $i = $j; break } }
+            $seg = if ($i -ge 0) { $tail[$i..($tail.Count - 1)] } else { @($tail | Select-Object -Last 5) }
+            if ($i -ge 0 -and $tail[$i] -match '^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)') {
+                $when = [datetime]::ParseExact($Matches[1], 'yyyy-MM-dd HH:mm:ss', $null)
+            } elseif (-not $when) { $when = $fi.LastWriteTime }
+            if (@($seg -match '\[ERROR\]').Count) { $res = 'FAILED' }
+            elseif (@($seg -match 'Done').Count) { $res = 'OK' }
+            elseif (-not $res) { $res = 'ran' }
+        }
+    }
+    if (-not $when) { return $null }
+    $label = switch ($res) { 'finished' { 'done' } 'error' { 'ERROR' } 'started' { 'not finished' } default { $res } }
+    $color = switch ($label) { 'OK' { 'DarkGreen' } 'done' { 'DarkGreen' } 'FAILED' { 'Red' } 'ERROR' { 'Red' } default { 'DarkYellow' } }
+    $suffix = if ($label -and $label -ne 'ran') { " - $label" } else { '' }
+    @{ When = $when; Text = ('[ran {0}{1}]' -f $when.ToString('MM/dd/yy h:mmtt'), $suffix); Color = $color }
 }
 
 function Show-Menu($Items, [string]$Title, [bool]$IsSub) {
@@ -54,7 +128,13 @@ function Show-Menu($Items, [string]$Title, [bool]$IsSub) {
     Write-Host '  ============================================' -ForegroundColor Cyan
     Write-Host ''
     foreach ($k in $Items.Keys) {
-        Write-Host ('    {0,2}. {1}' -f $k, $Items[$k].Name)
+        $m = Get-RunMarker $Items[$k]
+        if ($m) {
+            Write-Host ('    {0,2}. {1}  ' -f $k, $Items[$k].Name) -NoNewline
+            Write-Host $m.Text -ForegroundColor $m.Color
+        } else {
+            Write-Host ('    {0,2}. {1}' -f $k, $Items[$k].Name)
+        }
     }
     Write-Host ''
     if ($IsSub) { Write-Host '     b. Back' -ForegroundColor DarkGray }
@@ -62,30 +142,87 @@ function Show-Menu($Items, [string]$Title, [bool]$IsSub) {
     Write-Host ''
 }
 
+# Runs a script in its OWN window (Windows Terminal if present, else a plain
+# PowerShell window) so the menu stays open. The child inherits this window's
+# elevation and any $env:NN_* options. Returns $true if a window was opened.
+function Start-ItemWindow($Item) {
+    $id   = [guid]::NewGuid().ToString('N').Substring(0, 8)
+    $url  = $Item.Url -replace "'", "''"
+    $name = ($Item.Name -replace "'", "''")
+    $hist = if ($Item.NoLog) { '' } else { $HistFile -replace "'", "''" }
+    $key  = (Get-ItemKey $Item) -replace "'", "''"
+    $title = if ($Item.NoLog) { 'Nerd Toolkit' } else { "Nerd Toolkit - $name" }
+    # `. { }` keeps a script's top-level `return` from skipping the finish mark.
+    $wrapper = @"
+`$Host.UI.RawUI.WindowTitle = '$title'
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+function NNTK-Mark([string]`$ev) {
+    if (-not '$hist') { return }
+    try {
+        `$o = [ordered]@{ Id = '$id'; Key = '$key'; Name = '$name'; Event = `$ev; When = (Get-Date).ToString('o'); By = "`$env:USERDOMAIN\`$env:USERNAME" }
+        Add-Content -Path '$hist' -Value (ConvertTo-Json -InputObject `$o -Compress) -Encoding UTF8
+    } catch { }
+}
+Write-Host ''
+Write-Host '  >>> irm $url | iex' -ForegroundColor Green
+Write-Host ''
+try { . { irm '$url' | iex }; NNTK-Mark 'finished' }
+catch { Write-Host ('  ' + `$_.Exception.Message) -ForegroundColor Red; NNTK-Mark 'error' }
+Write-Host ''
+Write-Host '  Finished - you can close this window.' -ForegroundColor DarkGray
+"@
+    $enc    = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($wrapper))
+    $psArgs = "-NoExit -NoProfile -ExecutionPolicy Bypass -EncodedCommand $enc"
+    Add-History $Item 'start' $id
+    try {
+        $wt = Get-Command wt.exe -ErrorAction SilentlyContinue
+        if ($wt) { Start-Process -FilePath $wt.Source -ArgumentList "-w new powershell.exe $psArgs" -ErrorAction Stop }
+        else     { Start-Process -FilePath 'powershell.exe' -ArgumentList $psArgs -ErrorAction Stop }
+        $script:RunCache = $null
+        return $true
+    } catch {
+        return $false
+    }
+}
+
+# Returns $true when the menu should keep running (script went to a new window).
 function Invoke-Item($Item) {
+    if ($Item.Cmd) {
+        Write-Host ''
+        Write-Host ('  >>> {0}' -f $Item.Cmd) -ForegroundColor Green
+        Invoke-Expression $Item.Cmd | Out-Host
+        $id = [guid]::NewGuid().ToString('N').Substring(0, 8)
+        Add-History $Item 'start' $id; Add-History $Item 'finished' $id
+        $script:RunCache = $null
+        return $true
+    }
+    if (Start-ItemWindow $Item) { return $true }
+    # Couldn't open a window (odd host/policy) - run it right here like before.
     Write-Host ''
     Write-Host ('  >>> {0}' -f $Item.Name) -ForegroundColor Green
-    if ($Item.Cmd) {
-        Write-Host ('  >>> {0}' -f $Item.Cmd) -ForegroundColor Green
-        Write-Host ''
-        Invoke-Expression $Item.Cmd
-    }
-    else {
-        Write-Host ('  >>> irm {0} | iex' -f $Item.Url) -ForegroundColor Green
-        Write-Host ''
-        irm $Item.Url | iex
-    }
+    Write-Host ('  >>> irm {0} | iex' -f $Item.Url) -ForegroundColor Green
+    Write-Host ''
+    irm $Item.Url | iex | Out-Host
+    return $false
 }
 
 # --- key-driven menu (real console) -----------------------------
 # Keys act immediately: a number that opens a submenu (8 = RustDesk) expands
 # it inline right away, no Enter. Picking a script highlights it and Enter
 # runs it, so one stray key can't launch an install/uninstall.
-# "1" waits for a possible second digit (10-15); Enter takes plain 1.
-function Write-MenuLine([string]$Text, [string]$Color = 'Gray') {
+# "1" waits for a possible second digit (10-16); Enter takes plain 1.
+function Write-MenuLine([string]$Text, [string]$Color = 'Gray', [string]$Suffix = '', [string]$SuffixColor = 'DarkGray') {
     $w = [Math]::Max(20, [Console]::WindowWidth - 1)
-    if ($Text.Length -gt $w) { $Text = $Text.Substring(0, $w) }
-    Write-Host $Text.PadRight($w) -ForegroundColor $Color
+    if (-not $Suffix) {
+        if ($Text.Length -gt $w) { $Text = $Text.Substring(0, $w) }
+        Write-Host $Text.PadRight($w) -ForegroundColor $Color
+        return
+    }
+    $maxText = [Math]::Max(0, $w - $Suffix.Length - 1)
+    if ($Text.Length -gt $maxText) { $Text = $Text.Substring(0, $maxText) }
+    $col = [Math]::Min([Math]::Max($Text.Length + 2, 66), $w - $Suffix.Length)
+    Write-Host $Text.PadRight($col) -NoNewline -ForegroundColor $Color
+    Write-Host $Suffix.PadRight($w - $col) -ForegroundColor $SuffixColor
 }
 
 function Show-KeyMenu($S) {
@@ -99,22 +236,29 @@ function Show-KeyMenu($S) {
         $name = $it.Name
         if ($it.Sub) { $name = ($name -replace '\s*>$', '') + $(if ($open) { '  v' } else { '  >' }) }
         $color = if ($open) { 'Cyan' } elseif ($S.Open) { 'DarkGray' } elseif ($S.Buf -eq $k) { 'Green' } else { 'Gray' }
-        Write-MenuLine ('    {0,2}. {1}' -f $k, $name) $color; $n++
+        $m = Get-RunMarker $it
+        if ($m) { Write-MenuLine ('    {0,2}. {1}' -f $k, $name) $color $m.Text $(if ($S.Open -and -not $open) { 'DarkGray' } else { $m.Color }) }
+        else    { Write-MenuLine ('    {0,2}. {1}' -f $k, $name) $color }
+        $n++
         if ($open) {
             foreach ($sk in $it.Sub.Keys) {
                 $c = if ($S.Buf -eq $sk) { 'Green' } else { 'White' }
-                Write-MenuLine ('          {0}. {1}' -f $sk, $it.Sub[$sk].Name) $c; $n++
+                $sm = Get-RunMarker $it.Sub[$sk]
+                if ($sm) { Write-MenuLine ('          {0}. {1}' -f $sk, $it.Sub[$sk].Name) $c $sm.Text $sm.Color }
+                else     { Write-MenuLine ('          {0}. {1}' -f $sk, $it.Sub[$sk].Name) $c }
+                $n++
             }
         }
     }
     Write-MenuLine ''; $n++
     $items = if ($S.Open) { $Scripts[$S.Open].Sub } else { $Scripts }
     if ($S.Buf -and $items.Contains($S.Buf) -and -not $items[$S.Buf].Sub) {
-        Write-MenuLine ('  > {0}   -   Enter = run, Esc = cancel' -f $items[$S.Buf].Name) 'Green'
+        $again = if (Get-RunMarker $items[$S.Buf]) { '   (already ran here)' } else { '' }
+        Write-MenuLine ('  > {0}   -   Enter = run, Esc = cancel{1}' -f $items[$S.Buf].Name, $again) 'Green'
     } elseif ($S.Buf) {
         Write-MenuLine ('  > {0}_' -f $S.Buf) 'Green'
     } elseif ($S.Msg) {
-        Write-MenuLine ('  {0}' -f $S.Msg) 'Yellow'
+        Write-MenuLine ('  {0}' -f $S.Msg) $S.MsgColor
     } else {
         Write-MenuLine ''
     }
@@ -127,20 +271,28 @@ function Show-KeyMenu($S) {
 
 function Start-KeyMenu {
     Write-Host ''
-    $S = @{ Top = [Console]::CursorTop; Lines = 0; Open = $null; Buf = ''; Msg = '' }
+    $S = @{ Top = [Console]::CursorTop; Lines = 0; Open = $null; Buf = ''; Msg = ''; MsgColor = 'Yellow' }
     while ($true) {
         try { Show-KeyMenu $S }
         catch { Clear-Host; $S.Top = 0; $S.Lines = 0; Show-KeyMenu $S }
         $key = [Console]::ReadKey($true)
-        $S.Msg = ''
+        $S.Msg = ''; $S.MsgColor = 'Yellow'
         $items = if ($S.Open) { $Scripts[$S.Open].Sub } else { $Scripts }
         $ch = "$($key.KeyChar)"
 
         if ($key.Key -eq 'Enter') {
             if ($S.Buf -and $items.Contains($S.Buf) -and -not $items[$S.Buf].Sub) {
+                $item = $items[$S.Buf]
                 [Console]::SetCursorPosition(0, $S.Top + $S.Lines)
-                Invoke-Item $items[$S.Buf]
-                return
+                if (-not (Invoke-Item $item)) { return }
+                if ($item.Cmd) {
+                    # inline command printed below the menu - start a fresh menu under it
+                    Write-Host ''; $S.Top = [Console]::CursorTop; $S.Lines = 0
+                }
+                $S.Buf = ''
+                $S.Msg = if ($item.Cmd) { "Done: $($item.Name)" } else { "Opened in a new window: $($item.Name)" }
+                $S.MsgColor = 'Green'
+                continue
             }
             if (-not $S.Buf -and -not $S.Open) { break }
             continue
@@ -198,8 +350,9 @@ function Start-LineMenu {
                 $items = $item.Sub; $title = ('NERD TOOLKIT  —  {0}' -f ($item.Name -replace '\s*>$', '')); $isSub = $true
                 continue
             }
-            Invoke-Item $item
-            break
+            if (-not (Invoke-Item $item)) { break }
+            Write-Host ('  Opened in a new window: {0}' -f $item.Name) -ForegroundColor Green
+            continue
         }
         Write-Host ('  "{0}" is not a valid option.' -f $pick) -ForegroundColor Yellow
     }
