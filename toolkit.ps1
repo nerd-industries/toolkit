@@ -226,7 +226,14 @@ function Write-MenuLine([string]$Text, [string]$Color = 'Gray', [string]$Suffix 
 }
 
 function Show-KeyMenu($S) {
-    [Console]::SetCursorPosition(0, $S.Top)
+    # If the menu won't fit between the saved top row and the bottom of the
+    # buffer, drawing it scrolls the buffer and makes $S.Top stale (which then
+    # throws on the next SetCursorPosition). Reset to the top of a cleared
+    # screen instead. $need is an upper bound on the lines the menu draws.
+    $bh = [Console]::BufferHeight
+    $need = $Scripts.Count + 9 + $(if ($S.Open) { $Scripts[$S.Open].Sub.Count } else { 0 })
+    if ($S.Top -lt 0 -or $S.Top + $need -ge $bh) { Clear-Host; $S.Top = 0; $S.Lines = 0 }
+    [Console]::SetCursorPosition(0, [Math]::Min([Math]::Max($S.Top, 0), $bh - 1))
     $n = 0
     $bar = '  ============================================'
     foreach ($l in @($bar, '    NERD TOOLKIT  -  pick a script to run', $bar, '')) { Write-MenuLine $l 'Cyan'; $n++ }
@@ -283,7 +290,7 @@ function Start-KeyMenu {
         if ($key.Key -eq 'Enter') {
             if ($S.Buf -and $items.Contains($S.Buf) -and -not $items[$S.Buf].Sub) {
                 $item = $items[$S.Buf]
-                [Console]::SetCursorPosition(0, $S.Top + $S.Lines)
+                [Console]::SetCursorPosition(0, [Math]::Min($S.Top + $S.Lines, [Console]::BufferHeight - 1))
                 if (-not (Invoke-Item $item)) { return }
                 if ($item.Cmd) {
                     # inline command printed below the menu - start a fresh menu under it
@@ -324,7 +331,7 @@ function Start-KeyMenu {
         }
         $S.Buf = $try
     }
-    [Console]::SetCursorPosition(0, $S.Top + $S.Lines)
+    [Console]::SetCursorPosition(0, [Math]::Min($S.Top + $S.Lines, [Console]::BufferHeight - 1))
     Write-Host '  Exiting.' -ForegroundColor DarkGray
 }
 
