@@ -36,7 +36,7 @@ $Scripts = [ordered]@{
     '11' = @{ Name = 'RustDesk — convert shop to customer';             Url = 'https://rustdesk-convert.nerdyneighbor.net' }
     '12' = @{ Name = 'Remote Access Audit — check for remote-access software'; Url = 'https://audit.nerdyneighbor.net' }
     '13' = @{ Name = 'Convert Windows to Pro';                           Url = 'https://winpro.nerdyneighbor.net' }
-    '14' = @{ Name = 'uBlock - install on Edge/Chrome/Firefox';              Url = 'https://ublock.nerdyneighbor.net' }
+    '14' = @{ Name = 'Install Ublock Lite on all browsers';                  Url = 'https://ublock.nerdyneighbor.net' }
     '15' = @{ Name = 'Clear PowerShell history';                      Cmd = 'Clear-History; Remove-Item (Get-PSReadLineOption).HistorySavePath -Force -ErrorAction SilentlyContinue' }
 }
 
