@@ -37,7 +37,9 @@ $Scripts = [ordered]@{
     '12' = @{ Name = 'Remote Access Audit — check for remote-access software'; Url = 'https://audit.nerdyneighbor.net' }
     '13' = @{ Name = 'Convert Windows to Pro';                           Url = 'https://winpro.nerdyneighbor.net' }
     '14' = @{ Name = 'Install Ublock Lite on all browsers';                  Url = 'https://ublock.nerdyneighbor.net' }
-    '15' = @{ Name = 'Clear PowerShell history';                      Cmd = 'Clear-History; Remove-Item (Get-PSReadLineOption).HistorySavePath -Force -ErrorAction SilentlyContinue' }
+    '15' = @{ Name = 'Chris Titus WinUtil';                                  Url = 'https://christitus.com/win' }
+    '16' = @{ Name = 'Massgrave';                                            Url = 'https://get.activated.win' }
+    '17' = @{ Name = 'Clear PowerShell history';                      Cmd = 'Clear-History; Remove-Item (Get-PSReadLineOption).HistorySavePath -Force -ErrorAction SilentlyContinue' }
 }
 
 function Show-Menu {
