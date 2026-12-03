@@ -38,6 +38,7 @@ $Scripts = [ordered]@{
         '2' = @{ Name = 'RustDesk — shop/tech install (perm password)'; Url = 'https://rustdesk-shop.nerdyneighbor.net' }
         '3' = @{ Name = 'RustDesk — uninstall';                Url = 'https://rustdesk-uninstall.nerdyneighbor.net' }
         '4' = @{ Name = 'RustDesk — convert shop to customer'; Url = 'https://rustdesk-convert.nerdyneighbor.net' }
+        '5' = @{ Name = 'RustDesk — shop install for customer (enter name)'; Url = 'https://rustdesk-shopcust.nerdyneighbor.net'; Log = 'rustdesk-shopcust.log' }
     } }
     '9'  = @{ Name = 'Remote Access Audit — check for remote-access software'; Url = 'https://audit.nerdyneighbor.net' }
     '10' = @{ Name = 'Convert Windows to Pro';                           Url = 'https://winpro.nerdyneighbor.net' }
