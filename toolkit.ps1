@@ -49,7 +49,8 @@ $Scripts = [ordered]@{
     '15' = @{ Name = 'Remove third-party antivirus (McAfee/Norton/etc)';     Url = 'https://avremove.nerdyneighbor.net'; Log = 'avremove.log' }
     '16' = @{ Name = 'Force Windows Update';                                 Url = 'https://winupdate.nerdyneighbor.net' }
     '17' = @{ Name = 'Adobe Reader - silent install (no McAfee)';            Url = 'https://reader.nerdyneighbor.net'; Log = 'reader.log' }
-    '18' = @{ Name = 'Clear PowerShell history';                      Cmd = 'Clear-History; Remove-Item (Get-PSReadLineOption).HistorySavePath -Force -ErrorAction SilentlyContinue' }
+    '18' = @{ Name = 'Remove OEM and Windows bloat (HP/Dell/Lenovo, Xbox, Copilot)'; Url = 'https://debloat.nerdyneighbor.net'; Log = 'debloat.log' }
+    '19' = @{ Name = 'Clear PowerShell history';                      Cmd = 'Clear-History; Remove-Item (Get-PSReadLineOption).HistorySavePath -Force -ErrorAction SilentlyContinue' }
 }
 
 # ---------------------------------------------------------------
